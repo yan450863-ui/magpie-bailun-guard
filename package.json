@@ -1,6 +1,6 @@
 {
   "name": "magpie-bailun-guard",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "按轮数或估算 token 折叠历史，支持 O 站图片压缩、Pirten 凭据脱敏、项目外发检查和可选的用户附图识别。",
   "type": "module",
   "files": [

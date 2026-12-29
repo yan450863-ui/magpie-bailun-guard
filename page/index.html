@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>百轮守护 · 分享版</title><link rel="stylesheet" href="style.css"><script src="_magpie/bridge.js"></script><script defer src="app.js"></script></head>
-<body><main><header><img alt="" src="icon.svg" width="42" height="42"><div><h1>百轮守护</h1><small>分享版 1.0.0 · 本地处理</small></div></header>
+<body><main><header><img alt="" src="icon.svg" width="42" height="42"><div><h1>百轮守护</h1><small>分享版 1.0.1 · 本地处理</small></div></header>
 <form id="options"><fieldset disabled id="controls"><section><label class="toggle"><input type="checkbox" id="enabled">启用守护</label><p>关闭后将停用全部功能，包括 Pirten 外发检查。仅修改请求副本，保留原始对话。</p></section>
 <section><h2>历史折叠</h2><label>供应商 ID，用逗号分隔<input id="providers" placeholder="o, key-rou"></label><div class="row"><label>超过多少轮后折叠<input type="number" id="maxTurns" min="20" max="98" required></label><label>保留最近轮数基准<input type="number" id="keepRecentTurns" min="4" max="93" required></label></div><p id="preview"></p><label class="toggle"><input type="checkbox" id="logCompactions">记录折叠轮数</label>
 <details><summary>摘要长度和 token 策略</summary><label>本地摘要字符上限<input type="number" id="maxDigestChars" min="2000" max="60000" required></label><label>按 token 处理的 ID，须在上方列表内<input id="tokenProviders" placeholder="留空表示全部按轮数"></label><p>仅用于 Responses，按估计值决定何时折叠。</p><div class="row"><label>预算<input id="openMindsTokenBudget" type="number" min="100000" max="300000" required></label><label>步长<input id="openMindsFoldStep" type="number" min="10000" max="80000" required></label></div></details></section>

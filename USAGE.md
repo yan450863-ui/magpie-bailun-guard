@@ -28,6 +28,6 @@
 
 ## 4. 数据位置、更新与卸载
 
-插件从安装目录向上查找含 plugins.json 以及 settings.json 或 usage.jsonl 的 Magpie 数据目录。特殊安装可在启动 Magpie 前将环境变量 BAILUN_DATA_DIR 设为该目录的绝对路径。找不到时仍检查当前请求，但历史中止识别和磁盘统计不可用。插件读取本地 usage.jsonl 判断站方中止，按会话散列在内存中记录，统计文件 cache/bailun/pirten-safety.json 仅保存两个入口的分类计数。图片统计文件会随使用增长。
+插件从安装目录向上查找含 plugins.json 以及 plugins.yml、settings.json 或 usage.jsonl 之一 的 Magpie 数据目录。特殊安装可在启动 Magpie 前将环境变量 BAILUN_DATA_DIR 设为该目录的绝对路径。找不到时仍检查当前请求，但历史中止识别和磁盘统计不可用。插件读取本地 usage.jsonl 判断站方中止，按会话散列在内存中记录，统计文件 cache/bailun/pirten-safety.json 仅保存两个入口的分类计数。图片统计文件会随使用增长。
 
 安装前先备份自己的插件选项。在 Magpie 插件页更新、停用或移除。移除后可自行归档或清理 cache/bailun 下的两个统计文件。保留网关其他数据，尤其不要删除 usage.jsonl 或 plugins.json。

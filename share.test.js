@@ -52,3 +52,15 @@ test('settings load and save the published defaults with the host bridge',async(
   await fields.options.onsubmit({preventDefault(){}})
   assert.deepEqual(JSON.parse(JSON.stringify(saved)),options)
 })
+
+import {findData} from './data-path.mjs'
+import {mkdtempSync,writeFileSync,unlinkSync,rmdirSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+test('fresh install locates the data folder before first request',()=>{
+  const d=mkdtempSync(join(tmpdir(),'bailun-'))
+  const a=join(d,'plugins.json'), b=join(d,'plugins.yml')
+  writeFileSync(a,'{}');writeFileSync(b,'')
+  try {assert.equal(findData(join(d,'plugins','node_modules','magpie-bailun-guard')),d)}
+  finally {unlinkSync(a);unlinkSync(b);rmdirSync(d)}
+})

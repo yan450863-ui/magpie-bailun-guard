@@ -7,7 +7,7 @@ export function findData(start, explicit) {
   if (explicit && isAbsolute(explicit)) return explicit
   let dir=start
   for(let i=0;i<10;i++) {
-    if (existsSync(join(dir,'plugins.json')) && (existsSync(join(dir,'settings.json')) || existsSync(join(dir,'usage.jsonl')))) return dir
+    if (existsSync(join(dir,'plugins.json')) && (existsSync(join(dir,'settings.json')) || existsSync(join(dir,'usage.jsonl')) || existsSync(join(dir,'plugins.yml')))) return dir
     if (dirname(dir)===dir) break
     dir=dirname(dir)
   }
