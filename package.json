@@ -1,0 +1,87 @@
+{
+  "name": "magpie-bailun-guard",
+  "version": "1.0.0",
+  "description": "按轮数或估算 token 折叠历史，支持 O 站图片压缩、Pirten 凭据脱敏、项目外发检查和可选的用户附图识别。",
+  "type": "module",
+  "files": [
+    "pirten.hooks.mjs",
+    "pirten-stops.mjs",
+    "pirten-stats.mjs",
+    "pirten-security.js",
+    "pirten-project.js",
+    "pirten-media.mjs",
+    "image-limit.mjs",
+    "data-path.mjs",
+    "turn-guard.middleware.js",
+    "page/icon.svg",
+    "page/app.js",
+    "page/style.css",
+    "page/index.html",
+    "LICENSE",
+    "README.md",
+    "USAGE.md",
+    "MY-CONFIG.md",
+    "options.example.json"
+  ],
+  "keywords": [
+    "magpie-plugin",
+    "magpie",
+    "middleware",
+    "privacy",
+    "compaction"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/yan450863-ui/magpie-bailun-guard.git"
+  },
+  "homepage": "https://github.com/yan450863-ui/magpie-bailun-guard#readme",
+  "magpie": {
+    "hooks": "./pirten.hooks.mjs",
+    "middleware": "./turn-guard.middleware.js",
+    "icon": "page/icon.svg",
+    "page": {
+      "title": "Bailun Guard",
+      "titles": {
+        "zh": "百轮守护 · 分享版",
+        "zh-TW": "百輪守護 · 分享版"
+      },
+      "file": "page/index.html",
+      "icon": "page/icon.svg"
+    },
+    "options": {
+      "enabled": true,
+      "providers": [
+        "xingchiapi",
+        "o",
+        "key-rou",
+        "pirten",
+        "2pirten"
+      ],
+      "maxTurns": 90,
+      "keepRecentTurns": 30,
+      "maxDigestChars": 18000,
+      "logCompactions": true,
+      "tokenProviders": [],
+      "openMindsTokenBudget": 260000,
+      "openMindsFoldStep": 50000,
+      "oImageCompressionEnabled": true,
+      "pirtenAllowedRoots": [],
+      "pirtenBlockedRoots": [],
+      "pirtenVisionModel": "off",
+      "pirtenAudioModel": "local-wav",
+      "gatewayPort": 3425
+    },
+    "name": "百轮守护 · 分享版",
+    "summary": {
+      "zh": "按轮数或估算 token 折叠历史，支持 O 站图片压缩、Pirten 凭据脱敏、项目外发检查和可选的用户附图识别。",
+      "en": "Local conversation folding, image compression and outbound privacy checks for Magpie."
+    }
+  },
+  "optionalDependencies": {
+    "sharp": "0.34.5"
+  },
+  "scripts": {
+    "test": "node --test"
+  }
+}

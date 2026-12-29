@@ -1,0 +1,23 @@
+{
+  "enabled": true,
+  "providers": [
+    "xingchiapi",
+    "o",
+    "key-rou",
+    "pirten",
+    "2pirten"
+  ],
+  "maxTurns": 90,
+  "keepRecentTurns": 30,
+  "maxDigestChars": 18000,
+  "logCompactions": true,
+  "tokenProviders": [],
+  "openMindsTokenBudget": 260000,
+  "openMindsFoldStep": 50000,
+  "oImageCompressionEnabled": true,
+  "pirtenAllowedRoots": [],
+  "pirtenBlockedRoots": [],
+  "pirtenVisionModel": "auto/deepseek-v4.1-flash",
+  "pirtenAudioModel": "local-wav",
+  "gatewayPort": 3425
+}
