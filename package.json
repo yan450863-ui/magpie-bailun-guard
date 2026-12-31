@@ -1,7 +1,7 @@
 {
   "name": "magpie-bailun-guard",
   "version": "1.1.0",
-  "description": "百轮守护增强版为 Magpie 提供长对话折叠、O 站图片压缩、KEY ROU 工具卡顿重连、Pirten 外发检查和可选分组摘要，附 AI 安装与自检指南。",
+  "description": "对话超过 90 轮，自动在本机汇总早期对话，保留近期问答和工具结果。",
   "type": "module",
   "files": [
     "pirten.hooks.mjs",
@@ -82,8 +82,8 @@
     },
     "name": "百轮守护增强版",
     "summary": {
-      "zh": "百轮守护增强版为 Magpie 提供长对话折叠、O 站图片压缩、KEY ROU 工具卡顿重连、Pirten 外发检查和可选分组摘要，附 AI 安装与自检指南。",
-      "en": "Bailun Guard Enhanced for Magpie. Local history folding, O image compression, KEY ROU stalled tool recovery, Pirten outbound checks and opt-in group summaries."
+      "zh": "对话超过 90 轮，自动在本机汇总早期对话，保留近期问答和工具结果。",
+      "en": "After 90 turns, older messages are summarized locally while recent exchanges and tool results stay intact."
     }
   },
   "optionalDependencies": {
