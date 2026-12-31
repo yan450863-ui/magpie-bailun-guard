@@ -123,13 +123,10 @@ export function routePlan(body,ctx,archiveTarget){
  const anchor=start ? digest(JSON.stringify(input[start-1])) : ''
  return {id,total,target,removed:archived,records,native,anchor,apply(summary){
   const rebuilt=input.slice(0,start)
-  let inserted=false
-  for(const x of head){
-   if(!inserted&&(userRequest(x)||!pinned.has(x))){
-    rebuilt.push({role:'user',type:'message',content:[{type:'input_text',text:'[Magpie 路由摘要] 以下是归档时的历史参考。已完成或已暂缓的旧任务无需重做。当前任务以用户最新要求为准，保留的原始问答可能与摘要重叠，以最后的操作和结果为准。\n'+summary}]});inserted=true
-   }
-   if(pinned.has(x))rebuilt.push(x)
-  }
+  // Pinned questions belong to the archive. Only the live tail follows its checkpoint.
+  for(const x of head)if(pinned.has(x))rebuilt.push(x)
+  const text='[Magpie 路由摘要] 前面保留的用户原话和答复属于归档记录，原要求仍以用户原话为准。以下是截至归档时的进度，仅供参考。已完成或暂缓的事项无需重做。\n'+summary+'\n[归档结束] 结合后续消息和工具结果，从尚未完成的步骤继续。'
+  rebuilt.push({role:'user',type:'message',content:[{type:'input_text',text}]})
   return {...body,input:rebuilt.concat(kept)}
  }}
 }
@@ -172,7 +169,7 @@ function summaryText(wire) {
 async function request({model,port}, records, instructions) {
   // Target the configured group explicitly. This also keeps the nested request out of the OG hook.
   const payload = {model, stream:true, store:false, instructions:instructions || undefined,
-    input:[{type:'message',role:'user',content:[{type:'input_text',text:records}]}, {type:'compaction_trigger'}]}
+    input:[{type:'message',role:'user',content:[{type:'input_text',text:boundedModelInput(records)}]}, {type:'compaction_trigger'}]}
   const res = await fetch('http://127.0.0.1:'+port+'/backend-api/codex/responses', {
     method:'POST', redirect:'error', signal:AbortSignal.timeout(240000),
     headers:{'content-type':'application'+'/json'}, body:JSON.stringify(payload)
@@ -197,6 +194,44 @@ const digest = x => createHash('sha256').update(x).digest('hex')
 function fingerprint(plan) {
   return digest(JSON.stringify(plan.records, textOnly))
 }
+// Limit only the sanitized history sent to the summary model. Keep the live tail intact.
+function excerpt(text, limit) {
+  if (Buffer.byteLength(text) <= limit) return text
+  const bytes = Buffer.from(text), gap = ' …[中段省略]… '
+  let end = Math.floor(limit / 4), start = bytes.length - limit + end + Buffer.byteLength(gap)
+  // Move both cuts inward to UTF-8 character boundaries.
+  while ((bytes[end] & 0xc0) === 0x80) end--
+  while ((bytes[start] & 0xc0) === 0x80) start++
+  return bytes.toString('utf8',0,end) + gap + bytes.toString('utf8',start)
+}
+function boundedModelInput(records) {
+  const limit = 64000
+  if (Buffer.byteLength(records) <= limit) return records
+  const {history,previous_summary,native_summary} = JSON.parse(records)
+  const checkpoint = previous_summary || native_summary
+  const label = previous_summary ? 'previous_summary' : 'native_summary'
+  const header = (checkpoint ? '['+label+'] '+excerpt(checkpoint,16000)+'\n' : '') +
+    '[历史记录已按长度节选，缺失部分已省略，以下按时间顺序排列]'
+  const rows = new Map()
+  let left = limit - Buffer.byteLength(header)
+  function add(i, max) {
+    const row = excerpt(JSON.stringify(history[i]),max)
+    const size = Buffer.byteLength(row) + 1
+    if (size > left) return false
+    rows.set(i,row)
+    left -= size
+    return true
+  }
+  // Reserve room for recent goals before filling the remaining space with progress.
+  for (let i=history.length-1; i>=0 && rows.size<keepTurns; i--) {
+    if (history[i].role === 'user') add(i,4000)
+  }
+  for (let i=history.length-1; i>=0; i--) {
+    if (!rows.has(i) && !add(i,8000)) break
+  }
+  return [header,...Array.from(rows.keys()).sort((a,b)=>a-b).map(i=>rows.get(i))].join('\n')
+}
+
 // Only shorten sanitized text. The live tail stays in native form.
 function boundedHistory(records) {
   const limit = 64000

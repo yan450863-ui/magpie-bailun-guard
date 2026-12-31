@@ -1,6 +1,6 @@
 {
   "name": "magpie-bailun-guard",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "对话超过 90 轮，自动在本机汇总早期对话，保留近期问答和工具结果。",
   "type": "module",
   "files": [

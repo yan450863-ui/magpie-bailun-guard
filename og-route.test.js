@@ -148,10 +148,27 @@ test('long tool run keeps five recent questions and completed answers after whol
  const body=make(12),last=body.input.pop()
  body.input.push(...Array.from({length:95},()=>({type:'reasoning'})),last)
  const plan=routePlan(body,ctx),out=plan.apply('past').input
- assert.deepEqual(out.slice(1,10),make(12).input.slice(-10,-1))
+ assert.deepEqual(out.slice(0,9),make(12).input.slice(-10,-1))
+ assert.ok(out[9].content[0].text.startsWith('[Magpie 路由摘要]'))
  assert.equal(out.at(-1),last)
  assert.equal(plan.total-plan.removed,9)
  assert.ok(!out.includes(body.input[0]))
+})
+test('repeated compactions keep a past correction before progress and live instructions after it',()=>{
+ const correction={role:'user',content:'回看前面的要求'}
+ const body={input:[correction]}
+ for(let i=0;i<2;i++){
+  body.input.push({role:'assistant',phase:'commentary',content:'已核对'},...Array.from({length:95},()=>({type:'reasoning'})))
+  const plan=routePlan(body,ctx)
+  const latest={role:'user',content:'新增要求'}
+  const out=routePlan({input:[...body.input,latest]},ctx,plan.target).apply('已核对').input
+  assert.equal(out[0],correction)
+  const [heading, progress, end] = out[1].content[0].text.split('\n')
+  assert.ok(heading.startsWith('[Magpie 路由摘要]'))
+  assert.equal(progress,'已核对')
+  assert.ok(end.startsWith('[归档结束]'))
+  assert.deepEqual(out.slice(2),[...body.input.slice(-5),latest])
+ }
 })
 test('a tool pair crossing the five-turn cut triggers backup when rolling back would exceed the limit',()=>{
  const body=make(110)
@@ -187,4 +204,25 @@ test('O and KEY ROU archive tool code without applying Pirten source limits',asy
     assert.doesNotMatch(sent.at(-1),/文字已在本地移除/)
   }
   assert.equal(sent.length,2)
+})
+
+test('large summary requests retain the checkpoint, recent goals and progress within 64000 UTF-8 bytes',async t=>{
+ const sent=[]
+ t.mock.method(globalThis,'fetch',async(_,req)=>{sent.push(JSON.parse(req.body).input[0].content[0].text);return reply()})
+ const c={...ctx,session:'bounded-incremental'}
+ await routeCompact(make(90),c,group)
+ assert.equal(sent[0],JSON.stringify({history:make(85).input}))
+ const body=make(175)
+ body.input=body.input.filter(x=>x.role!=='user'||Number(x.content.slice(1))<95||Number(x.content.slice(1))>=170)
+ body.input.find(x=>x.content==='q94').content='中间要求 '+'遵守约定🙂'.repeat(500)+' 末尾约束'
+ const large='日志🙂'.repeat(10000)
+ for(const x of body.input.slice(195,-10))x.content=large
+ body.input.splice(-11,1,{type:'function_call',name:'read',call_id:'large',arguments:'{}'},
+   {type:'function_call_output',call_id:'large',output:'最新进度 '+large+' 已完成'})
+ const result=await routeCompact(body,c,group)
+ assert.equal(sent.length,2)
+ assert.ok(Buffer.byteLength(sent[1])<=64000)
+ assert.match(sent[1],/已处理旧历史.*省略[\s\S]*q90[\s\S]*中间要求.*末尾约束[\s\S]*最新进度.*已完成/)
+ assert.doesNotMatch(sent[1],/�|"q84"/)
+ assert.deepEqual(result.input.slice(-10),body.input.slice(-10))
 })
