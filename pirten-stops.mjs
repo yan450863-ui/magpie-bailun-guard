@@ -5,6 +5,7 @@ import { isPirten } from './pirten-security.js'
 
 const ledger = dataURL('usage.jsonl')
 const stopped = '本会话已检测到疑似真实密钥或敏感违规内容'
+const loginStop = '本会话已检测到疑似密钥或登录凭据'
 const projectStop = '本会话已检测到企业内部项目或版权限制内容'
 const hash = id => createHash('sha256').update(id).digest('hex')
 
@@ -12,7 +13,7 @@ const hash = id => createHash('sha256').update(id).digest('hex')
 // Never infer a stop from a generic 400, quota issue, or a client-side denial.
 export function isStopRow(row) {
   return isPirten(row.provider) && (row.upstream_status ?? row.status) === 400 &&
-    !row.rejected && typeof row.err === 'string' && (row.err.includes(stopped) || row.err.includes(projectStop)) &&
+    !row.rejected && typeof row.err === 'string' && (row.err.includes(stopped) || row.err.includes(loginStop) || row.err.includes(projectStop)) &&
     row.err.includes('后续请求已自动中止') && row.err.includes('新开会话')
 }
 

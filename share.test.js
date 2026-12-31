@@ -34,10 +34,11 @@ test('only direct user images are delegated and only with explicit settings',asy
   const tool={type:'function_call_output',call_id:'tool',output:[{...image,image_url:'data:image/png;base64,REVG'}]}
   const body={model:'pirten/test',input:[{role:'user',content:[image]},tool]}
   const fetch=t.mock.method(globalThis,'fetch',async()=>({ok:true,json:async()=>({output:[{type:'message',content:[{type:'output_text',text:'visual description'}]}]})}))
-  const local=await processRequest(body,ctx,async()=>false)
+  const direct={...ctx,provider:{id:'pirten'}}
+  const local=await processRequest(body,direct,async()=>false)
   assert.deepEqual(local.input[1],tool)
   assert.equal(fetch.mock.callCount(),0)
-  const out=await processRequest(body,{...ctx,options:{pirtenVisionModel:'vision/test'}},async()=>false)
+  const out=await processRequest(body,{...direct,options:{pirtenVisionModel:'vision/test'}},async()=>false)
   assert.equal(fetch.mock.callCount(),1)
   assert.ok(!fetch.mock.calls[0].arguments[1].body.includes('REVG'))
   assert.match(out.input[0].content[0].text,/visual description/)

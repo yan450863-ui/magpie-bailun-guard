@@ -12,11 +12,13 @@ const limit=900*1024
 const part=b=>({type:'input_image',image_url:'data:image/png;base64,'+b.toString('base64')})
 const make=b=>({model:'o/local',input:[{role:'user',content:[part(b)]}]})
 test('direct O and the legacy entry are disjoint, disabled and below-limit requests pass',async()=>{
-  for(const id of ['og','o2','key-rou','group','pirten','2pirten','other']) assert.equal(isODirect({model:'o/m'},{model:id+'/m'}),false)
-  assert.equal(isODirect({model:'o/m'},{}),true)
-  assert.equal(await onRequest(make(Buffer.alloc(limit)),{options:{oImageCompressionEnabled:false}}),undefined)
-  assert.equal(await onRequest(make(Buffer.alloc(limit-1)),{options:{}}),undefined)
-  assert.equal(await onRequest({model:'o/m',input:[{type:'input_image',image_url:'https://example.invalid/test.png'}]},{}),undefined)
+  const local={origin:'local'}
+  for(const id of ['og','o2','key-rou','group','pirten','2pirten','other']) assert.equal(isODirect({model:'o/m'},{...local,model:id+'/m'}),false)
+  assert.equal(isODirect({model:'o/m'},local),true)
+  for(const ctx of [{},{origin:'remote'},{...local,caller:{via:['relay']}}]) assert.equal(isODirect({model:'o/m'},ctx),false)
+  assert.equal(await onRequest(make(Buffer.alloc(limit)),{...local,options:{oImageCompressionEnabled:false}}),undefined)
+  assert.equal(await onRequest(make(Buffer.alloc(limit-1)),local),undefined)
+  assert.equal(await onRequest({model:'o/m',input:[{type:'input_image',image_url:'https://example.invalid/test.png'}]},local),undefined)
 })
 test('strict cap, notice once, cached replay, original unchanged, errors counted',async t=>{
   const dir=await mkdtemp(join(tmpdir(),'magpie-img-')),log=join(dir,'test.jsonl')

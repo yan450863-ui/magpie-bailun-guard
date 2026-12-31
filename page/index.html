@@ -1,11 +1,20 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>百轮守护 · 分享版</title><link rel="stylesheet" href="style.css"><script src="_magpie/bridge.js"></script><script defer src="app.js"></script></head>
-<body><main><header><img alt="" src="icon.svg" width="42" height="42"><div><h1>百轮守护</h1><small>分享版 1.0.1 · 本地处理</small></div></header>
-<form id="options"><fieldset disabled id="controls"><section><label class="toggle"><input type="checkbox" id="enabled">启用守护</label><p>关闭后将停用全部功能，包括 Pirten 外发检查。仅修改请求副本，保留原始对话。</p></section>
+<title>百轮守护增强版</title><link rel="stylesheet" href="style.css"><script src="_magpie/bridge.js"></script><script defer src="app.js"></script></head>
+<body><main><header><img alt="" src="icon.svg" width="42" height="42"><div><h1>百轮守护增强版</h1><small>v1.1.0 · Magpie 长对话与工具调用保护</small></div></header>
+<form id="options"><fieldset disabled id="controls"><section><label class="toggle"><input type="checkbox" id="enabled">启用守护</label><p>关闭后全部功能停用，包括 Pirten 外发检查。历史整理只修改转发副本，客户端仍保留原始对话。</p></section>
 <section><h2>历史折叠</h2><label>供应商 ID，用逗号分隔<input id="providers" placeholder="o, key-rou"></label><div class="row"><label>超过多少轮后折叠<input type="number" id="maxTurns" min="20" max="98" required></label><label>保留最近轮数基准<input type="number" id="keepRecentTurns" min="4" max="93" required></label></div><p id="preview"></p><label class="toggle"><input type="checkbox" id="logCompactions">记录折叠轮数</label>
 <details><summary>摘要长度和 token 策略</summary><label>本地摘要字符上限<input type="number" id="maxDigestChars" min="2000" max="60000" required></label><label>按 token 处理的 ID，须在上方列表内<input id="tokenProviders" placeholder="留空表示全部按轮数"></label><p>仅用于 Responses，按估计值决定何时折叠。</p><div class="row"><label>预算<input id="openMindsTokenBudget" type="number" min="100000" max="300000" required></label><label>步长<input id="openMindsFoldStep" type="number" min="10000" max="80000" required></label></div></details></section>
-<section><h2>O 站图片</h2><label class="toggle"><input type="checkbox" id="oImageCompressionEnabled">压缩达到 900 KiB 的静态图</label><p>仅限 o/ 直连。缺少 sharp、动图或解码失败时保留原图。记录见数据目录的 cache/bailun/images.jsonl。</p></section>
+<section><h2>O 站与 KEY ROU</h2>
+<label class="toggle"><input type="checkbox" id="ogRoute90">使用 Magpie 记忆整理分组生成摘要</label>
+<p>默认关闭。仅限列表中的 o/ 和 key-rou/ 本机直连 Responses。按 token 的站点优先使用本地策略。满 90 条模型输出时，将经检查的旧文字交给已配置的 group/…，尽量保留最近 5 次用户发言及相关操作。可能产生费用。摘要会以明文缓存在本机。</p>
+<label class="toggle"><input type="checkbox" id="keyRouAutoRecover">KEY ROU 工具参数卡住时自动重连</label>
+<p>仅限本机 Codex 直连 key-rou/ 的流式请求。工具参数未完成、停顿满 120 秒且收到至少 6 次心跳才触发。每轮最多介入一次，重试可能计费。手动停止不会重连。此开关独立于折叠列表。</p>
+</section>
+<section><h2>O 站图片</h2><label class="toggle"><input type="checkbox" id="oImageCompressionEnabled">压缩达到 900 KiB 的静态图</label><p>仅限本机 o/ 直连。缺少 sharp、动图或解码失败时保留原图。记录见数据目录的 cache/bailun/images.jsonl。</p></section>
 <section><h2>Pirten 外发检查</h2><p>仅针对 pirten 和 2pirten，独立于折叠列表。检查可见文字中的凭据和保密声明。目录使用绝对路径，每行一个。空白表示不配置该规则。</p><label>允许的个人项目目录<textarea id="pirtenAllowedRoots" rows="2"></textarea></label><label>禁止外发的目录<textarea id="pirtenBlockedRoots" rows="2"></textarea></label><p>启用允许列表后，未声明工作目录的请求也会拦截。统计见 cache/bailun/pirten-safety.json。</p>
 <details><summary>附件与辅助模型</summary><p>填写模型会把对应附件交给指定路由，可能产生费用。禁止选择会回到 Pirten 的分组。像素与录音无法预先脱敏。</p><label>用户附图识别模型<input id="pirtenVisionModel" placeholder="off 或 供应商/模型"></label><label>音频分析模型<input id="pirtenAudioModel" placeholder="local-wav 或 供应商/模型"></label><label>本机 Magpie 端口<input type="number" id="gatewayPort" min="1" max="65535" required></label></details></section></fieldset>
+<section><h2>版本与更新</h2>
+<p>通过 GitHub 安装后，在 Magpie 的「插件 → 已安装」检查更新，找到百轮守护增强版，点击「更新」。如需自动安装新版，请在 Magpie 的插件详情中打开「自动更新」。</p>
+<p>本地文件夹和固定版本无法跟随主分支。安装来源应为 github:yan450863-ui/magpie-bailun-guard。</p></section>
 <footer><output id="state" role="status">正在读取配置…</output><button disabled>保存设置</button></footer></form></main></body></html>

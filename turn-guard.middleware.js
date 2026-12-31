@@ -1,4 +1,4 @@
-// Derived from Magpie Turn Guard (MIT). History folding only.
+// Derived from Magpie Turn Guard (MIT).
 import { checkPirtenRequest, directPirten, isPirten, noticeOnly, sourceReminder, sanitizePirten, refusal } from './pirten-security.js'
 
 const DEFAULT_OPTIONS = {
@@ -22,7 +22,9 @@ const DEFAULT_OPTIONS = {
   "pirtenBlockedRoots": [],
   "pirtenVisionModel": "off",
   "pirtenAudioModel": "local-wav",
-  "gatewayPort": 3425
+  "gatewayPort": 3425,
+  "keyRouAutoRecover": true,
+  "ogRoute90": false
 }
 const RESPONSES_MODEL_TYPES = new Set([
   "reasoning",
@@ -930,9 +932,43 @@ export function preparePirtenParts(body, describe) {
   return changed ? out : undefined
 }
 
-// Only the synchronous request stage can reject before routing. Check again
-// if the asynchronous hook was skipped or another hook rewrote the request.
+function localRequest(ctx) {
+  return ctx.origin === 'local' || (ctx.origin == null && ctx.state?.bailunLocal === true)
+}
+
+// Shared with the pre-routing hook. A token policy takes precedence over group summaries.
+export function groupHistory(body,ctx) {
+  const o=ctx.options || {}, id=(ctx.model || body?.model || "").split("/")[0].toLowerCase()
+  if (o.ogRoute90!==true || o.enabled===false || o.mode==='paused' || o.turnGuardEnabled===false) return
+  if (ctx.protocol!=='responses' || !localRequest(ctx) || ctx.caller?.via?.length ||
+      ctx.path?.includes('/compact') || body?.previous_response_id || !Array.isArray(body?.input)) return
+  if ((id==='o'||id==='key-rou') && (o.providers || DEFAULT_OPTIONS.providers).includes(id) && !o.tokenProviders?.includes(id)) return id
+}
+
 export function onRequest(body, ctx) {
+  if (body?._bailunLocal === undefined) return checkRequest(body, ctx)
+  // Transfer the local hook's decision to request state before routing.
+  const {_bailunLocal, ...clean} = body
+  if (ctx.state) {
+    ctx.state.bailunLocal = _bailunLocal === 'direct' || _bailunLocal === 'watch'
+    ctx.state.keyRouWatch = _bailunLocal === 'watch'
+  }
+  return checkRequest(clean, ctx) || clean
+}
+
+function checkRequest(body, ctx) {
+  if (groupHistory(body,ctx)) {
+    let count=0
+    for (const row of body.input) {
+      if (row?.type==='compaction') count=0
+      if (row?.type==='compaction_trigger'||row?.type==='compaction_summary') return
+      if (row?.role==='assistant'||row?.type==='reasoning'||row?.type==='item_reference'||row?.type?.endsWith('_call')) count++
+    }
+    if (count>=100) {
+      ctx.reject(409,'百轮守护增强版未能安全整理历史，本次已暂停发送。请稍后重试或使用 /compact 压缩当前对话。')
+      return
+    }
+  }
   if (ctx.options?.enabled === false || !body || !directPirten(body, ctx)) return
   const checked = body._pirtenSafetyStop ? {risk:body._pirtenSafetyStop} : checkPirtenRequest(body,ctx)
   if (checked.risk) {
@@ -942,10 +978,118 @@ export function onRequest(body, ctx) {
   if (checked.body!==body) return checked.body
 }
 
+// Observe direct KEY ROU Responses only. Recovery also requires the Bun hook.
+const keyDeltas = new Set([
+  'output_text.delta', 'reasoning_text.delta', 'reasoning_summary_text.delta', 'refusal.delta',
+  'function_call_arguments.delta', 'custom_tool_call_input.delta', 'mcp_call_arguments.delta',
+  'code_interpreter_call_code.delta',
+])
+const keyMarkers = new Set([
+  'created', 'queued', 'in_progress', 'output_item.added', 'output_item.done',
+  'content_part.added', 'content_part.done', 'reasoning_summary_part.added', 'reasoning_summary_part.done',
+  'output_text.done', 'reasoning_text.done', 'reasoning_summary_text.done',
+  'function_call_arguments.done', 'custom_tool_call_input.done', 'ping', 'heartbeat',
+])
+const keyTerminal = new Set(['completed', 'failed', 'incomplete', 'cancelled', 'canceled', 'error'])
+
+export function directKeyStream(body, ctx) {
+  const o = ctx.options
+  return (ctx.model || body?.model || '').toLowerCase().startsWith('key-rou/') &&
+    ctx.protocol === 'responses' && ctx.stream && !ctx.path?.includes('/compact') &&
+    localRequest(ctx) && !ctx.caller?.via?.length && o?.keyRouAutoRecover !== false &&
+    o?.enabled !== false && o?.mode !== 'paused' && o?.turnGuardEnabled !== false
+}
+
+function observeKeyRoute(body, ctx, id) {
+  if (!ctx?.state) return
+  // A retry may choose a different provider within this same request.
+  if (ctx.state.keyStream) delete ctx.state.keyStream
+  if (id !== 'key-rou' || ctx.agent !== 'codex' || !directKeyStream(body,ctx)) return
+  const start = Date.now()
+  ctx.state.keyStream = {
+    start, tag: start + '-' + Math.floor(Math.random() * 10000), counts: {}, n: 0, bytes: 0,
+    armed: ctx.state.keyRouWatch === true, beats: 0, tools: new Set(),
+    blank: 0, repeat: 0, last: 0, maxGap: 0, encoder: new TextEncoder(),
+  }
+}
+
+export function onEvent(event, ctx) {
+  const s = ctx.state?.keyStream
+  if (!s) return
+  const type = typeof event?.type === 'string' ? event.type.replace(/^response[.]/, '') : ''
+  const terminal = keyTerminal.has(type)
+  if (s.interrupted) {
+    if (terminal) delete ctx.state.keyStream
+    return null // Never deliver a late tool completion after the failure.
+  }
+  if (event?.response?.id) s.responseId = event.response.id
+  const now = Date.now()
+  if (!s.n) s.first = now
+  const gap = now - (s.last || s.first)
+  const hadProgress = !!s.last
+  s.maxGap = Math.max(s.maxGap, gap)
+  // Only fixed names and numbers reach the log, even for vendor-defined events.
+  const delta = keyDeltas.has(type)
+  const name = terminal || delta || keyMarkers.has(type) ? type : (type.endsWith('.delta') ? 'other_delta' : 'other')
+  s.counts[name] = (s.counts[name] || 0) + 1
+  s.n++
+  const before = s.bytes
+  s.bytes += s.encoder.encode(JSON.stringify(event)).length
+  let progress = false
+  if (delta && typeof event.delta === 'string') {
+    // Compare only the preceding fragment in request memory. Never log it.
+    if (!event.delta.trim()) s.blank++
+    else if (s.prevType === type && s.prev === event.delta) s.repeat++
+    else progress = true
+    s.prev = event.delta
+    s.prevType = type
+  } else if (type === 'output_item.done') {
+    progress = true
+    s.prev = undefined
+  }
+  const tool = event?.output_index ?? event?.item_id ?? event?.item?.id ?? 0
+  if (type === 'custom_tool_call_input.delta' || type === 'function_call_arguments.delta') {
+    if (typeof event.delta === 'string' && event.delta.trim()) s.tools.add(tool)
+  } else if (type === 'custom_tool_call_input.done' || type === 'function_call_arguments.done') {
+    s.tools.delete(tool)
+  } else if (type === 'output_item.done') {
+    // A completed tool in this response may already have been dispatched.
+    if (s.tools.has(tool) || event.item?.type?.endsWith('_call')) s.armed = false
+    s.tools.delete(tool)
+  }
+  if (progress) {
+    s.last = now
+    s.beats = 0
+    s.warned = false
+  }
+  if (type === 'in_progress' && s.tools.size) s.beats++
+  const retry = type === 'in_progress' && s.armed && s.tools.size && s.beats >= 6 && gap >= 120000
+  const suspect = !progress && gap >= 120000 && !s.warned
+  if (suspect) s.warned = true
+  const reason = terminal ? type : retry ? 'auto-recover' : s.n === 1 ? 'first' : suspect ? 'gap' :
+    before < 1000000 && s.bytes >= 1000000 ? '1MB' : !hadProgress && s.last ? 'progress' :
+    now - s.logged >= 30000 ? 'sample' : ''
+  if (!reason) return
+  s.logged = now
+  console.log('[key-rou-stream] ' + JSON.stringify({
+    tag: s.tag, reason, events: s.n, bytes: s.bytes, blank: s.blank, repeat: s.repeat,
+    elapsed_ms: now - s.start, last_ms: s.last ? s.last - s.start : null,
+    idle_ms: now - (s.last || s.first), max_gap_ms: s.maxGap, beats: s.beats, armed: !!s.armed, counts: s.counts,
+  }))
+  if (terminal) delete ctx.state.keyStream
+  if (retry) {
+    ctx.state.keyRouWatch = false
+    s.interrupted = true
+    return {type:'response.failed', sequence_number:event.sequence_number,
+      response:{id:s.responseId, status:'failed', error:{code:'server_error',
+        message:'KEY ROU tool input stalled for 120s (local turn guard)'}}}
+  }
+}
 
 export function onProvider(body, ctx) {
-  if (!body || ctx.options?.enabled === false) return
   const id = ctx.provider?.id?.toLowerCase()
+  observeKeyRoute(body,ctx,id)
+  if (!body || ctx.options?.enabled === false) return
   const original = body
   if (isPirten(id)) {
     if (body._pirtenSafetyStop) return noticeOnly(body)
@@ -957,7 +1101,7 @@ export function onProvider(body, ctx) {
   const opts = resolveOptions(ctx.options)
   const native = ctx.path?.includes('/compact') || body.previous_response_id ||
     (Array.isArray(body.input) && body.input.some(item=>item?.type==='compaction'))
-  if (!native && opts.providers.includes(id)) {
+  if (!native && opts.providers.includes(id) && groupHistory(body,ctx) !== id) {
     const tokens = opts.tokenProviders.includes(id)
     if (Array.isArray(body.input)) body = compactResponsesBody(body,opts,ctx,tokens) || body
     else if (!tokens && Array.isArray(body.messages)) {

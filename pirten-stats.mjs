@@ -3,7 +3,7 @@ import { mkdir, readFile, writeFile, rename, unlink } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 const dir = dataURL('cache/bailun/')
 const file = dir && new URL('pirten-safety.json',dir)
-const replacements=['HEADER','PIRTEN_REF','BULK_CODE','DEPENDENCY','API_KEY','PASSWORD','PRIVATE_KEY','TOKEN','MESSAGE','TOOL_INPUT','TOOL_OUTPUT','MEDIA','SUMMARY','FOLDED','META']
+const replacements=['HEADER','REMOTE','PIRTEN_REF','BULK_CODE','DEPENDENCY','API_KEY','PASSWORD','PRIVATE_KEY','TOKEN','MESSAGE','TOOL_INPUT','TOOL_OUTPUT','MEDIA','SUMMARY','FOLDED','META']
 const fields=['requests','redacted','denied','directory','outside_project','private_repo','confidential','project_stopped','stopped',...replacements]
 let queue=Promise.resolve()
 export function recordSafety(id,counts,stop) {

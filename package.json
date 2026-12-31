@@ -1,7 +1,7 @@
 {
   "name": "magpie-bailun-guard",
-  "version": "1.0.1",
-  "description": "按轮数或估算 token 折叠历史，支持 O 站图片压缩、Pirten 凭据脱敏、项目外发检查和可选的用户附图识别。",
+  "version": "1.1.0",
+  "description": "百轮守护增强版为 Magpie 提供长对话折叠、O 站图片压缩、KEY ROU 工具卡顿重连、Pirten 外发检查和可选分组摘要，附 AI 安装与自检指南。",
   "type": "module",
   "files": [
     "pirten.hooks.mjs",
@@ -21,7 +21,13 @@
     "README.md",
     "USAGE.md",
     "MY-CONFIG.md",
-    "options.example.json"
+    "options.example.json",
+    "og-history.mjs",
+    "og-route.mjs",
+    "page/special-compact.md",
+    "setup.mjs",
+    "AI-INSTALL.md",
+    "CHANGELOG.md"
   ],
   "keywords": [
     "magpie-plugin",
@@ -41,10 +47,10 @@
     "middleware": "./turn-guard.middleware.js",
     "icon": "page/icon.svg",
     "page": {
-      "title": "Bailun Guard",
+      "title": "Bailun Guard Enhanced",
       "titles": {
-        "zh": "百轮守护 · 分享版",
-        "zh-TW": "百輪守護 · 分享版"
+        "zh": "百轮守护增强版",
+        "zh-TW": "百輪守護增強版"
       },
       "file": "page/index.html",
       "icon": "page/icon.svg"
@@ -70,12 +76,14 @@
       "pirtenBlockedRoots": [],
       "pirtenVisionModel": "off",
       "pirtenAudioModel": "local-wav",
-      "gatewayPort": 3425
+      "gatewayPort": 3425,
+      "keyRouAutoRecover": true,
+      "ogRoute90": false
     },
-    "name": "百轮守护 · 分享版",
+    "name": "百轮守护增强版",
     "summary": {
-      "zh": "按轮数或估算 token 折叠历史，支持 O 站图片压缩、Pirten 凭据脱敏、项目外发检查和可选的用户附图识别。",
-      "en": "Local conversation folding, image compression and outbound privacy checks for Magpie."
+      "zh": "百轮守护增强版为 Magpie 提供长对话折叠、O 站图片压缩、KEY ROU 工具卡顿重连、Pirten 外发检查和可选分组摘要，附 AI 安装与自检指南。",
+      "en": "Bailun Guard Enhanced for Magpie. Local history folding, O image compression, KEY ROU stalled tool recovery, Pirten outbound checks and opt-in group summaries."
     }
   },
   "optionalDependencies": {

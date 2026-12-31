@@ -21,7 +21,9 @@ const defaults={
   "pirtenBlockedRoots": [],
   "pirtenVisionModel": "off",
   "pirtenAudioModel": "local-wav",
-  "gatewayPort": 3425
+  "gatewayPort": 3425,
+  "keyRouAutoRecover": true,
+  "ogRoute90": false
 }
 const list=id=>[...new Set($(id).value.split(id.endsWith('Roots')?/\r?\n/:/[,，\n]/).map(s=>s.trim()).filter(Boolean))]
 function status(text,error=false){$('state').textContent=text;$('state').dataset.error=String(error)}

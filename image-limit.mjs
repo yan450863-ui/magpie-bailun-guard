@@ -7,7 +7,7 @@ const history=dataURL('cache/bailun/images.jsonl')
 let warned=false
 export function isODirect(body,ctx){
   const model=ctx?.model || body?.model
-  return typeof model==='string' && /^o\/.+/i.test(model.trim())
+  return ctx?.origin==='local' && !ctx.caller?.via?.length && typeof model==='string' && /^o\/.+/i.test(model.trim())
 }
 async function encode(buf){
   let sharp

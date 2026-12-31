@@ -9,7 +9,8 @@ export function directPirten(body, ctx) {
   const model = ctx.model || body?.model
   if (typeof model !== 'string' || !model.includes('/')) return
   const id = model.slice(0, model.indexOf('/')).trim().toLowerCase()
-  if (isPirten(id)) return id
+  // A resolved provider takes precedence over a stale client model prefix.
+  if (isPirten(id) && (!ctx.provider?.id || ctx.provider.id === id)) return id
 }
 
 // Recognise credential formats, not arbitrary long text, hashes or request IDs.
@@ -89,6 +90,14 @@ function cleanList(items,tracker) {
   }
   return out
 }
+// Only explicit remote commands and Git remote listings. Leave email and public links alone.
+const remoteTarget = /(^[ \t]*(?:[\w.-]+[ \t]+(?=(?:https?:\/\/|ssh:\/\/|git@)\S+[ \t]+\((?:fetch|push)\))|git[ \t]+remote[ \t]+(?:add|set-url)[ \t]+[\w.-]+[ \t]+)|\bssh(?:\.exe)?[ \t]+(?:-(?:[ipFlJLoRWD][ \t]+\S+|[\w-]+)[ \t]+){0,12})([\w.-]+@[\w.-]+(?::[^\s"'<>;|]+)?|(?:https?|ssh):\/\/[^\s"'<>|]+)/gim
+const urlLogin = /\bhttps?:\/\/[^\s/@"'<>]+@[^\s"'<>]+/gi
+function remoteRisk(text) {
+  if (!/(?:ssh|git|https?:\/\/)/i.test(text)) return false
+  remoteTarget.lastIndex=urlLogin.lastIndex=0
+  return remoteTarget.test(text) || urlLogin.test(text)
+}
 const connection = /\b[a-z][a-z0-9+.-]{1,20}:\/\/[^\s/@:]{0,128}:([^\s/@]{4,256})@[^\s/]+/gi
 const assignment = /(?:^|[^a-z0-9])((?:api[-_ ]?key|(?:access|refresh|auth|id|api|session|private|personal[-_]?access)[-_ ]?token|token|client[-_ ]?secret|secret[-_]?(?:access[-_]?)?key|password|passwd|pwd|密码|访问令牌|密钥))['"]?\s*[:=：]\s*(['"]?)([^\s'"\x60,;}{<>\[\]]{6,512})/gi
 const field = /(?:^|[-_])(?:api[-_]?key|(?:access|refresh|auth|id|api|session|private|personal[-_]?access)[-_]?token|token|client[-_]?secret|secret[-_]?(?:access[-_]?)?key|password|passwd|pwd|密码|访问令牌|密钥)$/i
@@ -106,7 +115,7 @@ function literal(value, quoted) {
 
 // Check complete JSON records structurally, including JSON in tool strings.
 function parseRecord(s) {
-  if (!/^\s*[\[{]/.test(s) || !/(?:authorization|api[-_ ]?key|bearer|basic|secret|token|password|passwd|pwd|private[ _-]key|密钥|令牌|密码|pirten_ref:|:\/\/|\\u[\da-f]{4}|sk-|gh[pousr]_|github_pat_|glpat-|npm_|xox[baprs]-|hf_|rk_live_|sk_live_|AIza|AKIA|ASIA|eyJ)/i.test(s)) return
+  if (!/^\s*[\[{]/.test(s) || !/(?:\bssh\b|git@|authorization|api[-_ ]?key|bearer|basic|secret|token|password|passwd|pwd|private[ _-]key|密钥|令牌|密码|pirten_ref:|:\/\/|\\u[\da-f]{4}|sk-|gh[pousr]_|github_pat_|glpat-|npm_|xox[baprs]-|hf_|rk_live_|sk_live_|AIza|AKIA|ASIA|eyJ)/i.test(s)) return
   try {return JSON.parse(s)} catch {}
 }
 function textRisk(raw,depth=0) {
@@ -126,6 +135,7 @@ function textRisk(raw,depth=0) {
   while ((m = authorization.exec(text))) if (MAGPIE_NATIVE_MARKER_ONLY.test(m[2]) || !placeholder(m[2])) return 'authorization'
   connection.lastIndex = 0
   while ((m = connection.exec(text))) if (!placeholder(m[1])) return 'connection'
+  if (remoteRisk(raw)) return 'connection'
   quotedField.lastIndex = 0
   while ((m = quotedField.exec(text))) if (literal(m[3],true)) return 'field'
   assignment.lastIndex = 0
@@ -263,6 +273,19 @@ function redactText(raw,depth,tracker) {
   }
   let text=raw.replace(pemBlock,m=>preserve(m,'PRIVATE_KEY',tracker))
   if (privateKey.test(text.replace(/\\[rn]/g,'\n'))) throw Error('private_key')
+  // A shell command can repeat a header value in assertions or build it by concatenation.
+  if (headerRisk(text)) {
+    if (tracker.source==='TOOL_INPUT') return preserve(text,'HEADER',tracker)
+    // Plain text may contain unrelated log lines and examples. Limit masking
+    // to the line with a concatenated value or a repeated assertion.
+    text=text.replace(/[^\r\n]+/g,line=>
+      /\b(?:assert\w*|expect)\b|["'][ \t]*\+[ \t]*["']/i.test(line) && headerRisk(line)
+        ? preserve(line,'HEADER',tracker) : line)
+  }
+  if (remoteRisk(text)) {
+    text=text.replace(remoteTarget,(_,prefix,target)=>prefix+preserve(target,'REMOTE',tracker))
+      .replace(urlLogin,m=>preserve(m,'REMOTE',tracker))
+  }
   text=cleanHeaders(text,tracker).replace(PIRTEN_COPIED_REF,()=>mask('PIRTEN_REF',tracker))
   text=text.replace(connection,(whole,password)=>{
     if (placeholder(password)) return whole
@@ -300,7 +323,7 @@ function redactTree(node,depth=0,tracker) {
     if (key==='encrypted_content' || typeof value==='string' && binaryPart(node,key,value)) continue
     if (textRisk(key) || key==='__proto__') throw Error('unavailable')
     const source=tracker && sourceOf(node,key,tracker.source)
-    const next=tracker && source!==tracker.source ? {counts:tracker.counts,source} : tracker
+    const next=tracker && source!==tracker.source ? {counts:tracker.counts,source,metrics:tracker.metrics} : tracker
     const header=AUTH_FIELD.test(key.trim())
     const item=headerList.test(key) && Array.isArray(value)?cleanList(value,next):value
     const clean=header?preserve(value,'HEADER',next):
@@ -341,18 +364,28 @@ export function withReminder(body,protocol,note=NOTE) {
 
 // Generated summaries and media descriptions have no separate directory.
 export function checkPirtenRequest(body,ctx) {
+  if(ctx.provider?.id && !isPirten(ctx.provider.id)) return {body}
   const risk=directoryRisk(body,ctx)
   return risk ? {risk} : sanitizePirten(body,ctx.protocol,ctx.options,ctx.counts)
 }
 
 export function sanitizePirten(body,protocol,options,counts,source='MESSAGE') {
+  return sanitize(body,protocol,options,counts,source,true)
+}
+
+// O and KEY ROU keep the existing project and credential checks only.
+export function sanitizeArchive(body,source='MESSAGE') {
+  return sanitize(body,undefined,undefined,undefined,source,false)
+}
+
+function sanitize(body,protocol,options,counts,source,checkSources) {
   const project=projectRisk(body,options)
   if(project) return {risk:project}
-  const tracker=counts ? {counts,source} : undefined
+  const tracker={counts:counts || {},source,metrics:counts?.metrics}
   let risk='unavailable'
   try {
     // Enforce explicit restrictions before any content is omitted.
-    body=protectSources(body,tracker,binaryPart,mask)
+    if(checkSources) body=protectSources(body,tracker,binaryPart,mask)
     risk=pirtenRisk(body)
     if(!risk) return {body}
     if(risk==='unavailable') return {risk}
@@ -374,7 +407,7 @@ export function refusal(code) {
   if (code === 'private_repo') return prefix + '发现明确标为私有或内部的仓库信息。请勿发送受限仓库资料。'
   if (code === 'directory') return prefix + '请求包含禁止外发目录。请检查项目范围和历史工具输出。'
   if (code === 'confidential') return prefix + '检测到明确的保密或禁止外发声明。请确认资料权限，勿发送受限制的内容。'
-  if (code === 'stopped') return prefix + '站方已中止此会话。请新开对话，仅使用清理过的交接摘要。'
+  if (code === 'stopped') return prefix + '站方因疑似密钥、登录凭据或敏感内容中止了此会话。已停止重试。请检查历史消息和工具输出，清理后按站方要求新开对话。'
   if (code === 'unavailable') return prefix + '检查未完成，请检查本地插件和用量记录后重试。'
   const category = typeof code === 'string' && Object.prototype.hasOwnProperty.call(categories,code) ? categories[code] : '敏感信息'
   return prefix + '无法安全移除疑似' + category + '。请从消息、历史、工具输出或附件中移除凭据后重试，切勿粘贴原值。'

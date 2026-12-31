@@ -17,7 +17,9 @@
   "oImageCompressionEnabled": true,
   "pirtenAllowedRoots": [],
   "pirtenBlockedRoots": [],
-  "pirtenVisionModel": "auto/deepseek-v4.1-flash",
+  "pirtenVisionModel": "off",
   "pirtenAudioModel": "local-wav",
-  "gatewayPort": 3425
+  "gatewayPort": 3425,
+  "keyRouAutoRecover": true,
+  "ogRoute90": false
 }
