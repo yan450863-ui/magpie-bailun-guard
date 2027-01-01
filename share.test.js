@@ -2,20 +2,20 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import vm from 'node:vm'
-import {onProvider} from './turn-guard.middleware.js'
+import {onProvider,recentUserText} from './turn-guard.middleware.js'
 import {processRequest} from './pirten.hooks.mjs'
 const ctx={provider:{id:'o'},protocol:'responses',options:{logCompactions:false}}
 const make=n=>Array.from({length:n},()=>[{role:'user',content:'q'},{role:'assistant',content:'a'}]).flat()
 test('folds Chat and Anthropic without changing routing metadata',()=>{
   for(const protocol of ['chat','anthropic']){
-    const body={messages:make(91),prompt_cache_key:'sample'}
+    const body={messages:make(95),prompt_cache_key:'sample'}
     const changed=onProvider(body,{...ctx,protocol})
     assert.equal(changed.prompt_cache_key,'sample')
     assert.ok(changed.messages.length<body.messages.length)
   }
 })
 test('native checkpoints, incremental requests and unrelated providers pass',()=>{
-  const input=make(91)
+  const input=make(95)
   assert.equal(onProvider({input:[...input,{type:'compaction'}]},ctx),undefined)
   assert.equal(onProvider({input,previous_response_id:'demo'},ctx),undefined)
   assert.equal(onProvider({input},{...ctx,provider:{id:'other'}}),undefined)
@@ -64,4 +64,31 @@ test('fresh install locates the data folder before first request',()=>{
   writeFileSync(a,'{}');writeFileSync(b,'')
   try {assert.equal(findData(join(d,'plugins','node_modules','magpie-bailun-guard')),d)}
   finally {unlinkSync(a);unlinkSync(b);rmdirSync(d)}
+})
+
+test('recent user text excludes appended archives, handoffs and attachment metadata',()=>{
+  const inputs=[
+    '只留最近的\n[Magpie 路由摘要] 旧记录\n'+'旧'.repeat(31000)+'\n[归档结束] 结合后续消息和工具结果，从尚未完成的步骤继续。',
+    '## Referenced chats with Codex:\n元数据\n## My request:\n继续\nAnother language model started to solve this problem and produced a summary of its thinking process. 旧交接',
+    '# Files mentioned by the user:\n文件信息\n## My request:\n看这张图\n<image name=[Image #1] path="x">\n</image>',
+  ]
+  assert.equal(recentUserText(inputs.map(content=>({role:'user',content}))), '【近期用户原话】\n只留最近的\n\n继续\n\n看这张图\n【原话结束】\n\n')
+})
+
+test('fold at the provider threshold, quote only the newest archived user text',()=>{
+  for (const [id,n] of [['pirten',75],['2pirten',75],['o',95],['key-rou',95],['xingchiapi',95],['pirten',70]]) {
+    const c={...ctx,provider:{id},options:{...ctx.options,...(n===70?{pirtenTurns:70}:{})}}
+    const input=make(n)
+    input[2].content='old'.repeat(10001)
+    input[4].content='recent archived request'
+    input.at(-2).content='live request'
+    const before=onProvider({input:input.slice(0,-2)},c)
+    assert.equal((before?.input??input.slice(0,-2)).filter(x=>x.role==='assistant').length,n-1)
+    const out=onProvider({input},c).input
+    assert.equal(out.filter(x=>x.role==='assistant').length,30)
+    const text=out.find(x=>x.content?.[0]?.text?.includes('【近期用户原话】')).content[0].text
+    assert.match(text,/recent archived request/)
+    assert.doesNotMatch(text,/oldold|live request/)
+    assert.equal(out.at(-2).content,'live request')
+  }
 })

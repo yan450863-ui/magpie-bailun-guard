@@ -9,7 +9,8 @@ const defaults={
     "pirten",
     "2pirten"
   ],
-  "maxTurns": 90,
+  "maxTurns": 95,
+  "pirtenTurns": 75,
   "keepRecentTurns": 30,
   "maxDigestChars": 18000,
   "logCompactions": true,
@@ -30,7 +31,9 @@ function status(text,error=false){$('state').textContent=text;$('state').dataset
 function preview(){
   const max=Number($('maxTurns').value), keep=Number($('keepRecentTurns').value)
   $('keepRecentTurns').max=String(max-5)
-  $('preview').textContent=keep<=max-5?'第 '+(max+1)+' 轮首次折叠前 '+(max-keep)+' 轮，保留最近 '+(keep+1)+' 轮。':'保留轮数至少比阈值少 5。'
+  const p=Number($('pirtenTurns').value)
+  $('preview').textContent=keep<=max-5?'满 '+max+' 轮整理前 '+(max-keep)+' 轮，保留最近 '+keep+' 轮。':'保留轮数至少比阈值少 5。'
+  $('pirtenPreview').textContent='满 '+p+' 轮，保留最近 '+Math.min(keep,p-5)+' 轮。'
 }
 form.oninput=()=>{preview();status('尚未保存')}
 form.onsubmit=async event=>{

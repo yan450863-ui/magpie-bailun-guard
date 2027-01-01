@@ -2,11 +2,11 @@
 
 [首页](README.md) · [设置说明](USAGE.md) · [公开版默认选项](options.example.json)
 
-我在 Magpie 0.1.6651 上使用单独维护的本机运行版 `1.4.0+local.90.26`。公开分享版独立编号，本文对应 `1.1.1`。下面列出公开版里能对应的选择。使用时只启用一份守护，避免重复处理同一个请求。
+我在 Magpie 0.1.6651 上使用单独维护的本机运行版 `1.4.0+local.90.28`。公开分享版独立编号，本文对应 `1.2.0`。下面列出公开版里能对应的选择。使用时只启用一份守护，避免重复处理同一个请求。
 
 | 目标 | 公开版起步设置 | 调整理由 |
 | --- | --- | --- |
-| 长对话 | `maxTurns=90`、`keepRecentTurns=30`、`maxDigestChars=18000` | 第 91 轮首次折叠，优先保留近期上下文 |
+| 长对话 | `maxTurns=95`、`pirtenTurns=75`、`keepRecentTurns=30`、`maxDigestChars=18000` | P 站满 75 轮、其他站点满 95 轮首次本地整理，优先保留近期原话 |
 | 站点 | `xingchiapi,o,key-rou,pirten,2pirten` | 仅保留自己网关实际使用的 ID。已完全交给原生压缩时可清空折叠列表 |
 | 按 token 整理 | `tokenProviders=[]` | 先按轮数使用，确有预算需求时再指定 Responses 站点 |
 | O 站 | `oImageCompressionEnabled=true` | 控制大图体积。小字和细线需从原图核对 |

@@ -45,10 +45,11 @@ test('strict cap, notice once, cached replay, original unchanged, errors counted
   assert.deepEqual(rows.map(r=>r.action),['compress','reuse','compress','failed'])
   assert.ok(rows.every(r=>r.scope==='o'))
 })
-test('O checkpoint still folds only beyond 90 replies',()=>{
+test('O checkpoint folds at the configured 90 replies',()=>{
   const ctx={provider:{id:'o'},protocol:'responses',options:{providers:['o'],maxTurns:90,keepRecentTurns:30,mode:'checkpoint',logCompactions:false}}
   const input=Array.from({length:90},()=>[{role:'user',content:'q'},{role:'assistant',content:'a'}]).flat()
-  assert.equal(onProvider({input},ctx),undefined)
+  assert.equal(onProvider({input:input.slice(0,-2)},ctx),undefined)
+  assert.equal(onProvider({input},ctx).input.filter(i=>i.role==='assistant').length,30)
   const result=onProvider({input:[...input,{role:'user',content:'q'},{role:'assistant',content:'a'}]},ctx)
   assert.equal(result.input.filter(i=>i.role==='assistant').length,31)
 })

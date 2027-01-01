@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto'
 import {countResponsesModelTurns, safeResponsesHistoryCut} from './og-history.mjs'
 import {sanitizeArchive} from './pirten-security.js'
 import {dataURL} from './data-path.mjs'
-import {groupHistory} from './turn-guard.middleware.js'
+import {groupHistory,recentUserText,turnLimit} from './turn-guard.middleware.js'
 const settings=dataURL('settings.json')
 
 const cache=new Map()
@@ -61,14 +61,15 @@ export function routePlan(body,ctx,archiveTarget){
  const rows=input.slice(start)
  if(rows.some(x=>x?.type==='compaction_summary'||x?.type==='compaction_trigger'||x?.content?.[0]?.text?.startsWith?.('[Magpie 路由摘要]')))return
  const total=countResponsesModelTurns(rows)
- if(total<90)return
+ const limit=turnLimit(ctx.options,id)
+ if(total<limit)return
  // A conversation turn starts at an actual user request, not at each tool call.
  const recent=rows.filter(userRequest).slice(-keepTurns)
  const first=recent.length ? rows.indexOf(recent[0]) : 0
  const older=countResponsesModelTurns(rows.slice(0,first))
  // A long tool run can exceed the provider budget even within a single user turn.
  const backup=total-keepTurns
- const target=archiveTarget ?? (total-older<90 ? older : backup)
+ const target=archiveTarget ?? (total-older<limit ? older : backup)
  let cut=0,n=0
  while(cut<rows.length&&n<target)n+=countResponsesModelTurns([rows[cut++]])
  while(cut<rows.length&&rows[cut]?.type?.endsWith('_output'))cut++
@@ -82,11 +83,11 @@ export function routePlan(body,ctx,archiveTarget){
  const head=rows.slice(0,cut),kept=rows.slice(cut)
  const removed=countResponsesModelTurns(head)
  // An old call may have its result inside the five-turn window. Never split the pair.
- if(archiveTarget==null && total-removed>=90){
+ if(archiveTarget==null && total-removed>=limit){
   for(const later of [backup,total-1]){
    if(later<=target)continue
    const plan=routePlan(body,ctx,later)
-   if(plan && total-plan.removed<90)return plan
+   if(plan && total-plan.removed<limit)return plan
   }
  }
  if(!removed)return
@@ -125,7 +126,10 @@ export function routePlan(body,ctx,archiveTarget){
   const rebuilt=input.slice(0,start)
   // Pinned questions belong to the archive. Only the live tail follows its checkpoint.
   for(const x of head)if(pinned.has(x))rebuilt.push(x)
-  const text='[Magpie 路由摘要] 前面保留的用户原话和答复属于归档记录，原要求仍以用户原话为准。以下是截至归档时的进度，仅供参考。已完成或暂缓的事项无需重做。\n'+summary+'\n[归档结束] 结合后续消息和工具结果，从尚未完成的步骤继续。'
+  const archivedUsers=head.filter(x=>!pinned.has(x))
+  const safe=sanitizeArchive(recentUserText(archivedUsers))
+  const quotes=safe.risk ? '' : safe.body
+  const text='[Magpie 路由摘要] 前面保留的用户原话和答复属于归档记录，原要求仍以用户原话为准。以下是截至归档时的进度，仅供参考。已完成或暂缓的事项无需重做。\n'+quotes+summary+'\n[归档结束] 结合后续消息和工具结果，从尚未完成的步骤继续。'
   rebuilt.push({role:'user',type:'message',content:[{type:'input_text',text}]})
   return {...body,input:rebuilt.concat(kept)}
  }}
@@ -235,8 +239,11 @@ function boundedModelInput(records) {
 // Only shorten sanitized text. The live tail stays in native form.
 function boundedHistory(records) {
   const limit = 64000
+  const data = JSON.parse(records)
+  data.history = data.history.filter(x=>x.role!=='user')
+  records = JSON.stringify(data)
   if (records.length <= limit) return records
-  const {history,previous_summary,native_summary} = JSON.parse(records)
+  const {history,previous_summary,native_summary} = data
   const checkpoint = previous_summary || native_summary || ''
   const brief = checkpoint.length <= 16000 ? checkpoint : checkpoint.slice(0,4000)+' … '+checkpoint.slice(-11990)
   const header = (brief ? '[此前摘要] '+brief+'\n' : '')+'[早期历史已按长度省略，以下是近期记录]'
@@ -292,7 +299,7 @@ export async function routeCompact(body,ctx,readModel=configured) {
       if (e.target > p.target) continue
       const old = e.target === p.target ? p : routePlan(body,ctx,e.target)
       if (!old || e.hash !== fingerprint(old)) continue
-      if (p.total - old.removed < 90) {
+      if (p.total - old.removed < turnLimit(ctx.options,p.id)) {
         if (!entry) {p=old;entry=e}
         if (entry.summary) break
       } else if (e.summary && !previous && old.records.length < p.records.length && e.hash === digest(JSON.stringify(p.records.slice(0,old.records.length),textOnly))) {

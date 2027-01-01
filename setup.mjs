@@ -109,7 +109,7 @@ function main() {
   const ids=Array.isArray(rows)?rows.map(p=>p.id):[]
   const known=['xingchiapi','o','key-rou','pirten','2pirten','openminds'].filter(id=>ids.includes(id))
   for (const id of known) {
-    const history=!options.providers.includes(id)?'不折叠':options.tokenProviders.includes(id)?'按 token':options.ogRoute90 && ['o','key-rou'].includes(id)?'可选分组摘要已开':'本地折叠阈值 '+options.maxTurns
+    const history=!options.providers.includes(id)?'不折叠':options.tokenProviders.includes(id)?'按 token':options.ogRoute90 && ['o','key-rou'].includes(id)?'分组摘要阈值 '+options.maxTurns:'本地折叠阈值 '+(['pirten','2pirten'].includes(id)?options.pirtenTurns:options.maxTurns)
     const extra=id==='o'?'图片压缩'+(options.oImageCompressionEnabled?'已开':'已关'):id==='key-rou'?'工具卡顿重连'+(options.keyRouAutoRecover?'已开':'已关'):id.endsWith('pirten')?'外发检查已开':''
     console.log(id,history,extra)
   }

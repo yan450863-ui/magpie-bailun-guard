@@ -1,7 +1,7 @@
 {
   "name": "magpie-bailun-guard",
-  "version": "1.1.1",
-  "description": "对话超过 90 轮，自动在本机汇总早期对话，保留近期问答和工具结果。",
+  "version": "1.2.0",
+  "description": "长对话自动整理，优先保留你最近说过的话、近期问答和工具结果。P 站默认 75 轮，其他站点默认 95 轮。",
   "type": "module",
   "files": [
     "pirten.hooks.mjs",
@@ -64,7 +64,8 @@
         "pirten",
         "2pirten"
       ],
-      "maxTurns": 90,
+      "maxTurns": 95,
+      "pirtenTurns": 75,
       "keepRecentTurns": 30,
       "maxDigestChars": 18000,
       "logCompactions": true,
@@ -82,8 +83,8 @@
     },
     "name": "百轮守护增强版",
     "summary": {
-      "zh": "对话超过 90 轮，自动在本机汇总早期对话，保留近期问答和工具结果。",
-      "en": "After 90 turns, older messages are summarized locally while recent exchanges and tool results stay intact."
+      "zh": "长对话自动整理，优先保留你最近说过的话、近期问答和工具结果。P 站默认 75 轮，其他站点默认 95 轮。",
+      "en": "Keep recent user messages, replies and tool results when summarizing older turns. Defaults to 75 turns for Pirten and 95 elsewhere."
     }
   },
   "optionalDependencies": {

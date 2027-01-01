@@ -226,3 +226,14 @@ test('large summary requests retain the checkpoint, recent goals and progress wi
  assert.doesNotMatch(sent[1],/�|"q84"/)
  assert.deepEqual(result.input.slice(-10),body.input.slice(-10))
 })
+
+test('group summaries follow the shared limit and exclude the live tail from quotes',()=>{
+  for(const model of ['o/demo','key-rou/demo']){
+    const c={...ctx,model,options:{...ctx.options,maxTurns:undefined}}
+    assert.equal(routePlan(make(94),c),undefined)
+    const out=routePlan(make(95),c).apply('progress')
+    const text=out.input[0].content[0].text
+    assert.match(text,/q89\n【原话结束】[\s\S]*progress/)
+    assert.doesNotMatch(text,/q90|q94/)
+  }
+})

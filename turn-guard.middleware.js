@@ -10,7 +10,8 @@ const DEFAULT_OPTIONS = {
     "pirten",
     "2pirten"
   ],
-  "maxTurns": 90,
+  "maxTurns": 95,
+  "pirtenTurns": 75,
   "keepRecentTurns": 30,
   "maxDigestChars": 18000,
   "logCompactions": true,
@@ -122,10 +123,14 @@ function clampInt(val, fallback, min, max) {
   return Math.max(min, Math.min(max, n))
 }
 
-function resolveOptions(raw) {
+export function turnLimit(options, id) {
+  return isPirten(id) ? clampInt(options?.pirtenTurns,75,40,79) : clampInt(options?.maxTurns,95,20,98)
+}
+
+function resolveOptions(raw, id) {
   const opt = { ...DEFAULT_OPTIONS, ...raw }
   const list = v => Array.isArray(v) ? v.filter(x => typeof x==='string').map(x=>x.trim().toLowerCase()).filter(Boolean) : []
-  const maxTurns = clampInt(opt.maxTurns,90,20,98)
+  const maxTurns = turnLimit(opt,id)
   return {
     mode:'checkpoint', maxTurns, keepRecentTurns:clampInt(opt.keepRecentTurns,30,4,maxTurns-5),
     providers:list(opt.providers), tokenProviders:list(opt.tokenProviders),
@@ -215,6 +220,34 @@ function stripInjectedUserWrappers(text) {
   }
   out = out.replace(/^#\s*AGENTS\.md instructions for [^\n]*\n?/gim, "")
   return out.trim()
+}
+
+// Only look at messages leaving the live history. Never reserve space for the first turn.
+export function recentUserText(items) {
+  let remaining = 30000
+  const rows = []
+  for (let i = items.length - 1; i >= 0 && remaining > 0; i--) {
+    const item = items[i]
+    if (item?.role !== 'user' || (item.type && item.type !== 'message')) continue
+    const parts = item.content
+    const raw = typeof parts === 'string' ? parts : Array.isArray(parts) ? parts
+      .filter(p => p && !p.thought && (!p.type || p.type === 'input_text' || p.type === 'text'))
+      .map(p => p.text).join('\n') : ''
+    const text = stripInjectedUserWrappers(raw
+      .replace(/^\[Magpie 路由摘要\][\s\S]*?^\[归档结束\](?: 结合后续消息和工具结果，从尚未完成的步骤继续。)?/gm, '')
+      .replace(/^Another language model started to solve this problem and produced a summary of its thinking process\.[\s\S]*$/m, '')
+      .replace(/^#(?:# Referenced chats with Codex| Files mentioned by the user):\s[\s\S]*?^## My request:\s*/gm, '')
+      .replace(/^<image name=\[Image #\d+\][^>]*>\s*<\/image>/gm, '')
+      .replace(/<(skill|app-context)\b[^>]*>[\s\S]*?<\/\1>/gi, ''))
+    if (!text || /^(?:\[Magpie (?:路由摘要|archived turns:)|<(?:skill|subagent_notification)\b|data:[^,]*;base64,)/i.test(text)) continue
+    if (text.length > remaining) {
+      if (!rows.length) rows.push('…' + text.slice(1 - remaining).replace(/^[\uDC00-\uDFFF]/, ''))
+      break
+    }
+    rows.push(text)
+    remaining -= text.length + 2
+  }
+  return rows.length ? '【近期用户原话】\n' + rows.reverse().join('\n\n') + '\n【原话结束】\n\n' : ''
 }
 
 function isGenuineUserMessage(item) {
@@ -376,7 +409,7 @@ function summarizeToolOutput(rawOutput) {
   return exitTag || snippet
 }
 
-function buildResponsesDigest(foldedItems, meta, opts) {
+function buildResponsesDigest(foldedItems, meta, opts, useTokens) {
   const userSteers = []
   const subagentReports = []
   const assistantCheckpoints = []
@@ -399,8 +432,10 @@ function buildResponsesDigest(foldedItems, meta, opts) {
     const t = it.type
 
     if ((t === "message" || t === undefined) && it.role === "user") {
-      const txt = extractPartsText(it.content, 1200)
-      if (txt) userSteers.push(txt)
+      if (useTokens) {
+        const txt = extractPartsText(it.content, 1200)
+        if (txt) userSteers.push(txt)
+      }
       continue
     }
 
@@ -559,7 +594,7 @@ function segmentResponsesInput(input) {
   return { firstModelIdx, turns }
 }
 
-function buildFoldedResponsesBody(body, input, firstModelIdx, turns, protectedItems, cutTurns, digestEpoch, opts, retainedInstructions) {
+function buildFoldedResponsesBody(body, input, firstModelIdx, turns, protectedItems, cutTurns, digestEpoch, opts, retainedInstructions, useTokens) {
   const totalTurns = turns.length
   const rawCutIdx = turns[cutTurns - 1].afterToolsEnd + 1
   const foldedCallIds = new Set()
@@ -588,7 +623,8 @@ function buildFoldedResponsesBody(body, input, firstModelIdx, turns, protectedIt
   }
 
   const keptTurns = totalTurns - cutTurns
-  const digestText = buildResponsesDigest(foldedItems, { epoch: digestEpoch, cutTurns, keptTurns, totalTurns }, opts)
+  const quotes = useTokens ? '' : recentUserText(foldedItems)
+  const digestText = quotes + buildResponsesDigest(foldedItems, { epoch: digestEpoch, cutTurns, keptTurns, totalTurns }, opts, useTokens)
   const digestItem = {
     type: "message",
     role: "user",
@@ -605,7 +641,7 @@ function compactResponsesBody(body, opts, ctx, useTokens) {
   const { firstModelIdx, turns } = segmentResponsesInput(input)
 
   const totalTurns = turns.length
-  if (firstModelIdx < 0 || (!useTokens && totalTurns <= opts.maxTurns)) return undefined
+  if (firstModelIdx < 0 || (!useTokens && totalTurns < opts.maxTurns)) return undefined
 
   const protectedItems = new Set()
   const retainedInstructions = selectRetainedInstructions(input, firstModelIdx, input.length)
@@ -623,12 +659,12 @@ function compactResponsesBody(body, opts, ctx, useTokens) {
     segment = `tokens-${cutTurns}`
   } else {
     const stride = Math.max(5, opts.maxTurns - opts.keepRecentTurns)
-    segment = Math.ceil((totalTurns - opts.maxTurns) / stride)
+    segment = Math.ceil((totalTurns - opts.maxTurns + 1) / stride)
     cutTurns = Math.min(totalTurns - 1, segment * stride)
   }
   if (!cutTurns) return undefined
   const keptTurns = totalTurns - cutTurns
-  const nextBody = buildFoldedResponsesBody(body, input, firstModelIdx, turns, protectedItems, cutTurns, segment, opts, retainedInstructions)
+  const nextBody = buildFoldedResponsesBody(body, input, firstModelIdx, turns, protectedItems, cutTurns, segment, opts, retainedInstructions, useTokens)
 
 
 
@@ -722,16 +758,12 @@ function buildFoldedChatBody(body, msgs, firstModelIdx, turns, cutTurns, epoch, 
     keptTail.push(message)
   }
 
-  const userSteers = []
   const assistantNotes = []
   const toolLogs = []
   for (let index = 0; index < foldedMsgs.length; index++) {
     const message = foldedMsgs[index]
     if (!message) continue
-    if (message.role === "user") {
-      const text = extractPartsText(message.content, 1000)
-      if (text) userSteers.push(text)
-    } else if (message.role === "assistant") {
+    if (message.role === "assistant") {
       const text = extractPartsText(message.content, 600)
       if (text) assistantNotes.push(text)
       if (Array.isArray(message.tool_calls)) {
@@ -749,7 +781,6 @@ function buildFoldedChatBody(body, msgs, firstModelIdx, turns, cutTurns, epoch, 
     `<turn-guard-checkpoint epoch="${epoch}" folded_turns="1..${cutTurns}">`,
     `已自动折叠前 ${cutTurns} 轮模型对话摘要（后续近期消息已原样保留），请直接继续当前任务：`,
   ]
-  if (userSteers.length) lines.push(`## 用户历史指令\n` + userSteers.map((entry, idx) => `${idx + 1}. ${entry}`).join("\n"))
   if (assistantNotes.length) lines.push(`## 阶段性结论\n` + assistantNotes.slice(-14).map((note) => `- ${note}`).join("\n"))
   if (toolLogs.length) lines.push(`## 关键工具调用\n` + toolLogs.slice(-20).map((entry) => `- ${entry}`).join("\n"))
   lines.push(`</turn-guard-checkpoint>`)
@@ -760,7 +791,7 @@ function buildFoldedChatBody(body, msgs, firstModelIdx, turns, cutTurns, epoch, 
   }
 
   const prefix = msgs.slice(0, firstModelIdx)
-  return { ...body, messages: prefix.concat([{ role: "user", content: digest }], keptTail) }
+  return { ...body, messages: prefix.concat([{ role: "user", content: recentUserText(foldedMsgs) + digest }], keptTail) }
 }
 
 function compactChatBody(body, opts, ctx) {
@@ -769,10 +800,10 @@ function compactChatBody(body, opts, ctx) {
   const { firstModelIdx, turns } = segmentChatMessages(msgs)
 
   const totalTurns = turns.length
-  if (totalTurns <= opts.maxTurns || firstModelIdx < 0) return undefined
+  if (totalTurns < opts.maxTurns || firstModelIdx < 0) return undefined
 
   const stride = Math.max(5, opts.maxTurns - opts.keepRecentTurns)
-  const epoch = Math.ceil((totalTurns - opts.maxTurns) / stride)
+  const epoch = Math.ceil((totalTurns - opts.maxTurns + 1) / stride)
   const cutTurns = Math.max(1, Math.min(totalTurns - 1, epoch * stride))
   const keptTurns = totalTurns - cutTurns
   const nextBody = buildFoldedChatBody(body, msgs, firstModelIdx, turns, cutTurns, epoch, opts, false)
@@ -817,24 +848,20 @@ function compactAnthropicBody(body, opts, ctx) {
   }
 
   const totalTurns = turns.length
-  if (totalTurns <= opts.maxTurns || firstModelIdx < 0) return undefined
+  if (totalTurns < opts.maxTurns || firstModelIdx < 0) return undefined
 
   const stride = Math.max(5, opts.maxTurns - opts.keepRecentTurns)
-  const epoch = Math.ceil((totalTurns - opts.maxTurns) / stride)
+  const epoch = Math.ceil((totalTurns - opts.maxTurns + 1) / stride)
   const cutTurns = Math.max(1, Math.min(totalTurns - 1, epoch * stride))
   const rawCutIdx = turns[cutTurns - 1].afterToolsEnd + 1
 
   const foldedMsgs = msgs.slice(firstModelIdx, rawCutIdx)
   const keptTail = msgs.slice(rawCutIdx)
-  const userSteers = []
   const assistantNotes = []
   for (let k = 0; k < foldedMsgs.length; k++) {
     const m = foldedMsgs[k]
     if (!m) continue
-    if (m.role === "user" && !hasAnthropicToolResult(m)) {
-      const t = extractPartsText(m.content, 900)
-      if (t) userSteers.push(t)
-    } else if (m.role === "assistant") {
+    if (m.role === "assistant") {
       const t = extractPartsText(m.content, 600)
       if (t) assistantNotes.push(t)
     }
@@ -845,7 +872,6 @@ function compactAnthropicBody(body, opts, ctx) {
     `<turn-guard-checkpoint epoch="${epoch}" folded_turns="1..${cutTurns}">`,
     `已自动折叠前 ${cutTurns} 轮模型对话摘要（后续近期消息已原样保留），请直接继续当前任务：`,
   ]
-  if (userSteers.length) lines.push(`## 用户历史指令\n` + userSteers.map((u, idx) => `${idx + 1}. ${u}`).join("\n"))
   if (assistantNotes.length) lines.push(`## 阶段性结论\n` + assistantNotes.slice(-14).map((a) => `- ${a}`).join("\n"))
   lines.push(`</turn-guard-checkpoint>`)
   const digest = lines.join("\n\n").slice(0, opts.maxDigestChars)
@@ -864,7 +890,7 @@ function compactAnthropicBody(body, opts, ctx) {
       merged.push({ role: "user", content: [{ type: "text", text: txt }] })
     }
   }
-  appendUserText(digest)
+  appendUserText(recentUserText(foldedMsgs) + digest)
   for (let k = 0; k < keptTail.length; k++) {
     const item = keptTail[k]
     const last = merged.length > 0 ? merged[merged.length - 1] : null
@@ -1098,7 +1124,7 @@ export function onProvider(body, ctx) {
     body = preparePirtenParts(checked.body) || checked.body
     if (!ctx.path?.includes('/compact')) body = sourceReminder(body,ctx.protocol)
   }
-  const opts = resolveOptions(ctx.options)
+  const opts = resolveOptions(ctx.options,id)
   const native = ctx.path?.includes('/compact') || body.previous_response_id ||
     (Array.isArray(body.input) && body.input.some(item=>item?.type==='compaction'))
   if (!native && opts.providers.includes(id) && groupHistory(body,ctx) !== id) {
