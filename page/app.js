@@ -2,6 +2,8 @@ const $=id=>document.getElementById(id)
 const form=$('options'), button=form.querySelector('button')
 const defaults={
   "enabled": true,
+  "callGuardEnabled": true,
+  "inheritApprovalPolicy": false,
   "providers": [
     "xingchiapi",
     "o",
@@ -29,6 +31,7 @@ const defaults={
 const list=id=>[...new Set($(id).value.split(id.endsWith('Roots')?/\r?\n/:/[,，\n]/).map(s=>s.trim()).filter(Boolean))]
 function status(text,error=false){$('state').textContent=text;$('state').dataset.error=String(error)}
 function preview(){
+  $('inheritApprovalPolicy').disabled=!$('callGuardEnabled').checked
   const max=Number($('maxTurns').value), keep=Number($('keepRecentTurns').value)
   $('keepRecentTurns').max=String(max-5)
   const p=Number($('pirtenTurns').value)

@@ -3,6 +3,8 @@ import { checkPirtenRequest, directPirten, isPirten, noticeOnly, sourceReminder,
 
 const DEFAULT_OPTIONS = {
   "enabled": true,
+  "callGuardEnabled": true,
+  "inheritApprovalPolicy": false,
   "providers": [
     "xingchiapi",
     "o",

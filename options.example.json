@@ -1,5 +1,7 @@
 {
   "enabled": true,
+  "callGuardEnabled": true,
+  "inheritApprovalPolicy": false,
   "providers": [
     "xingchiapi",
     "o",

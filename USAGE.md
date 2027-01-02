@@ -1,6 +1,8 @@
 # 百轮守护增强版使用说明
 
-[首页](README.md) · [安装与自检](AI-INSTALL.md) · [作者配置](MY-CONFIG.md) · [完整默认值](options.example.json)
+Windows Codex 桌面端默认开启 Pirten、2Pirten 自动交接，可在「P 站设置」关闭。插件读取本机 Magpie 用量及对应的 Codex 对话记录，确认会话达到上限或缺少起始记录且本轮失败后，沿用原目录和模型新建对话，引用原对话并发送内置接手提示词。新对话可继续交接。已归档、安全阻断或没有进展时跳过。历史整理轮数与交接触发条件独立。
+
+[开关速查](安装前必读.md) · [首页](README.md) · [安装与自检](AI-INSTALL.md) · [作者配置](MY-CONFIG.md) · [完整默认值](options.example.json)
 
 先在 Magpie 的「插件 → 已安装」打开百轮守护增强版。修改后点击「保存设置」，重新打开核对。不要用示例选项覆盖 `plugins.json`。本页所说的数据目录是目标程序执行 `magpie data` 时 `files` 指向的位置。
 

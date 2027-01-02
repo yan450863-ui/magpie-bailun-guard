@@ -1,3 +1,4 @@
+import {arm} from './pirten-next.mjs'
 import { createHash } from 'node:crypto'
 import { directKeyStream, groupHistory } from './turn-guard.middleware.js'
 import { routeCompact } from './og-route.mjs'
@@ -53,6 +54,7 @@ async function prepareRequest(body, ctx) {
   if (!id) return
   const counts={}
   const result=await processRequest(body,{...ctx,counts})
+  if(!result?._pirtenSafetyStop&&!ctx.path?.includes('/compact'))arm(ctx,id)
   await recordSafety(id,counts,result?._pirtenSafetyStop)
   return result
 }
