@@ -47,11 +47,17 @@ test('settings load and save the published defaults with the host bridge',async(
   const read=f=>readFileSync(new URL(f,import.meta.url),'utf8')
   const options=JSON.parse(read('package.json')).magpie.options
   const fields=Object.fromEntries([...read('page/index.html').matchAll(/ id="([^"]+)"/g)].map(m=>[m[1],{dataset:{},get valueAsNumber(){return +this.value}}]))
-  fields.options.querySelector=()=>({})
+  let pending
   let saved
-  await vm.runInNewContext(read('page/app.js'),{document:{getElementById:id=>fields[id]},magpie:{ready:true,options:{get:async()=>({}),set:v=>{saved=v}}}})
+  await vm.runInNewContext(read('page/app.js'),{clearTimeout:()=>{pending=null},setTimeout:fn=>pending=fn,document:{getElementById:id=>fields[id]},magpie:{ready:true,options:{get:async()=>({}),set:v=>{saved=v}}}})
   await fields.options.onsubmit({preventDefault(){}})
   assert.deepEqual(JSON.parse(JSON.stringify(saved)),options)
+  fields.options.oninput({target:{type:'number'}})
+  fields.maxTurns.value=91;assert.equal(saved.maxTurns,95)
+  pending();await Promise.resolve();assert.equal(saved.maxTurns,91)
+  fields.callGuardEnabled.checked=false;await fields.options.oninput({target:{type:'checkbox'}})
+  assert.equal(saved.callGuardEnabled,false)
+  assert.equal(fields.state.textContent,'✓ 已保存')
 })
 
 import {findData} from './data-path.mjs'

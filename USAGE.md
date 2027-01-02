@@ -4,7 +4,7 @@ Windows Codex 桌面端默认开启 Pirten、2Pirten 自动交接，可在「P �
 
 [开关速查](安装前必读.md) · [首页](README.md) · [安装与自检](AI-INSTALL.md) · [作者配置](MY-CONFIG.md) · [完整默认值](options.example.json)
 
-先在 Magpie 的「插件 → 已安装」打开百轮守护增强版。修改后点击「保存设置」，重新打开核对。不要用示例选项覆盖 `plugins.json`。本页所说的数据目录是目标程序执行 `magpie data` 时 `files` 指向的位置。
+先在 Magpie 的「插件 → 已安装」打开百轮守护增强版。开关立即保存，文字和数字停输 0.6 秒或离开输入框时保存。看到「✓ 已保存」后即可离开。失败时点「重试」。不要用示例选项覆盖 `plugins.json`。本页所说的数据目录是目标程序执行 `magpie data` 时 `files` 指向的位置。
 
 ## 历史折叠
 

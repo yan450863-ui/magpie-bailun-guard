@@ -1,6 +1,6 @@
 {
   "name": "magpie-bailun-guard",
-  "version": "1.3.2",
+  "version": "1.3.3",
   "description": "长对话自动整理，优先保留你最近说过的话、近期问答和工具结果。Windows Codex 桌面端默认开启 P 站限额自动交接。",
   "type": "module",
   "files": [
